@@ -18,7 +18,7 @@ classdef ez
     %
     %       moment()
     %
-    %       cwd(), pwd(), csd(), csf(), parentdir(path) pr(), whichdir(mfilename)
+    %       cwd(), pwd(), csd(), csf(), cf(), parentdir(path) pr(), whichdir(mfilename)
     %       isdirlike(path), isfilelike(path), 
     %       isdir(path), isfile(path), exists(path)
     %       abspath(), addpath(path), splitpath(path) sp(), joinpath(path1, path2) jp(), trimdir(path), cd(path)
@@ -318,34 +318,35 @@ classdef ez
             end
         end
 
-        function varargout = cd(varargin)
-            % cd(varargin)
-            % changes directory, the same as cd()
-            [varargout{1:nargout}] = cd(varargin{:}); 
-        end
-        
-        function ce()
-            % ez.cd(ez.csd())
-            try
+        function varargout = cd(path)
+            % cd(path), cd()
+            % changes directory. Without a path, goes to the folder of the script that calls it, as ez.cd(ez.csd())
+            % returns the folder before, if asked
+            if nargin<1
                 theStacks = dbstack('-completenames');
-                theStack = theStacks(2);
-                result = fileparts(theStack.file);
-            catch
-                result = pwd;
+                if length(theStacks)<2, path = pwd; else path = fileparts(theStacks(2).file); end
             end
-            cd(result); 
+            old = cd(path);
+            if nargout, varargout{1} = old; end
         end
 
         function cf()
-            % ez.cd(ez.csd())
-            try
-                theStacks = dbstack('-completenames');
-                theStack = theStacks(2);
-                result = fileparts(theStack.file);
-            catch
-                result = pwd;
+            % cf()
+            % changes directory to the folder in the front window of Finder, or of xplorer2 on Windows
+            if ismac
+                [status,folder] = system('osascript -e ''tell application "Finder" to return the POSIX path of (target of window 1 as alias)''');
+                if status~=0, folder = ''; end
+                app = 'Finder';
+            elseif ispc
+                folder = xplorerfolder();
+                app = 'xplorer2';
+            else
+                error('ez.cf works on macOS and Windows only');
             end
-            cd(result); 
+            folder = strtrim(folder);
+            if isempty(folder) || ~isfolderpath(folder), error('No folder is open in %s', app); end
+            cd(folder);
+            fprintf('Start working in %s\n', pwd);
         end
 
         function [dir] = whichdir(name)
@@ -382,27 +383,10 @@ classdef ez
 
         function result = parentdir(path)
             % parentdir(path)
-            % returns the parent dir of a path (a file or folder), 
+            % returns the folder that contains a file or folder, as a full path
             % no matter whether it exists or not
             % no matter whether the path has a trailing filesep / \
-            
-            % trim path first
-            if isempty(path)
-                path = '';
-            else
-                path = strtrim(path);  % remove leading and trailing white spaces
-                % check the last char to see if it is a \w (alphabetic, numeric, or underscore); if it is \, / or other stuff regexp returns []
-                if isempty(regexp(path(end),'\w')), path = path(1:end-1); end
-            end
-            % trim finishes
-            [pathstr, name, ext] = fileparts(path);
-            % if folder
-            if isempty(ext)
-                result = pathstr;
-            else
-                result = fileparts(pathstr);
-            end
-            if isempty(result), result = pwd(); end
+            result = fileparts(fullpathof(path));
         end
 
         function varargout = pr(varargin)
@@ -439,24 +423,21 @@ classdef ez
             % isfile(path)
             % returns whether the path is an existing file; 
             % doesnot support wildcards
-            result = exist(path,'file') == 2;
+            result = isthere(fullpathof(path)) && ~isfolderpath(path);
         end
 
-        function varargout = isdir(varargin)
+        function result = isdir(path)
             % isdir(path)
             % returns whether the path is an existing folder; 
-            % doesnot support wildcards, a wrapper of isdir()
-            [varargout{1:nargout}] = isdir(varargin{:}); 
+            % doesnot support wildcards
+            result = isfolderpath(path);
         end
 
         function result = exists(path)
             % exists(path)
-            % returns whether a file or folder exits; doesnot support wildcards
-            if exist(path,'file')
-                result = true;
-            else
-                result = false;
-            end
+            % returns whether a file or folder exists; supports the wildcards * and ?
+            % looks only at this path, not in the search path of matlab
+            result = ~isempty(existing(path, false));
         end
 
         function [folder, projFolder] = stepfolder(step)
@@ -480,7 +461,7 @@ classdef ez
             if nargin<1, step=-1; end
                 
             projFolder = ez.parentdir(csd);
-            if isstr(step)
+            if ischar(step)
                 folder = ez.lsd(projFolder,step);
                 folder = folder{1};
                 folder = ez.joinpath(projFolder,folder);
@@ -539,8 +520,7 @@ classdef ez
                 path=[];
             else
                 path = strtrim(path);  % remove leading and trailing white spaces
-                % check the last char to see if it is a \w (alphabetic, numeric, or underscore); if it is \, / or other stuff regexp returns []
-                if isempty(regexp(path(end),'\w')), path = path(1:end-1); end
+                path = regexprep(path,'(?<=.)[/\\]+$','');
             end
             % trim finishes
             [varargout{1:nargout}] = fileparts(path); 
@@ -786,7 +766,7 @@ classdef ez
         function result = trimdir(path)
             % trimdir(path)
             % remove leading and trailing white spaces from a dir path, 
-            % and also any non-alphabetic, non-numeric, or non-underscore char (e.g., \ or /) at the dir path end
+            % and also \ or / at the dir path end
             % note: input could be a n*1 cell array, vectorization supported
 
             % vectorization, recursive call using cellfun
@@ -798,8 +778,7 @@ classdef ez
                 result = '';
             else
                 result = strtrim(path);  % remove leading and trailing white spaces
-                % check the last char to see if it is a \w (alphabetic, numeric, or underscore); if it is \, / or other stuff regexp returns []
-                if isempty(regexp(result(end),'\w')), result = result(1:end-1); end
+                result = regexprep(result,'(?<=.)[/\\]+$','');
             end
         end
 
@@ -871,7 +850,7 @@ classdef ez
                 case 1
                     % the first arg is tenatively rootdir
                     % user passed an existing dir
-                    if isdir(rootdir)
+                    if isfolderpath(rootdir)
                         rootdir = rootdir;
                         expstr = '.*';
                     % user passed a regex
@@ -903,21 +882,10 @@ classdef ez
             end
             result = regexpdir(rootdir, expstr, recursive);
 
-            if ~fullpath, result = cellfun(@GetFileName,result,'UniformOutput',false); end
-            function result = GetFileName(e)
-                parts = regexp(e,filesep,'split');
-                result = parts{end};
-            end % end sub-function
+            if ~fullpath, result = regexprep(result,'^.*[/\\]',''); end
 
             % deal with dotfile posthoc
-            if ~dotfile, result = result(cell2mat(cellfun(@IsNotDotFile,result,'UniformOutput',false))); end
-            function res = IsNotDotFile(f)
-                % no matter whether f is fullpath or not
-                parts = regexp(f,filesep,'split');
-                fileName = parts{end};
-                % use strncmpi instead of fileName(1) to avoid error when fileName='';
-                res = ~strncmpi(fileName,'.',1);
-            end % end sub-function    
+            if ~dotfile, result = result(cellfun(@isempty, regexp(result,'(^|[/\\])\.[^/\\]*$','once'))); end
         end
 
         function result = fls(rootdir, expstr, dotf)
@@ -935,7 +903,7 @@ classdef ez
                 case 1
                     % the first arg is tenatively rootdir
                     % user passed an existing dir
-                    if isdir(rootdir)
+                    if isfolderpath(rootdir)
                         rootdir = rootdir;
                         expstr = '.*';
                     % user passed a regex
@@ -958,14 +926,12 @@ classdef ez
             end
             result = regexpdir(rootdir, expstr, recursive);
 
-            % deal with dotf posthoc
-            if ~dotf, result = result(cell2mat(cellfun(@IsNotDotF,result,'UniformOutput',false))); end
-            function res = IsNotDotF(f)
-                % no matter whether f is fullpath or not
-                parts = regexp(f,filesep,'split');
-                % use strncmpi instead of p(1) to avoid error when p=''; length >=2 to ignore '' or '.'
-                res = ~any(cell2mat(cellfun(@(p) (length(p)>=2)&&strncmpi(p,'.',1)&&~strcmp(p,'..'),parts,'UniformOutput',false)));
-            end % end sub-function    
+            % deal with dotf posthoc, only below rootdir, which may be in a folder with a dot itself
+            if ~dotf
+                start = length(fullfile(rootdir,filesep))+1;
+                below = cellfun(@(f) f(start:end),result,'UniformOutput',false);
+                result = result(cellfun(@isempty, regexp(below,'(^|[/\\])\.','once')));
+            end
         end
 
         function result = lsd(path,regex,fullpath,dotfolder)
@@ -982,7 +948,7 @@ classdef ez
                 case 1
                     % the first arg is tenatively path
                     % user passed an existing dir
-                    if isdir(path)
+                    if isfolderpath(path)
                         path = path;
                         regex = '.*';
                     % user passed a regex
@@ -1016,16 +982,10 @@ classdef ez
             result = folderNames(ind);
             result = sort(result); % ascending order
 
-            if fullpath, result = cellfun(@(e) fullfile(path,e),result,'UniformOutput',false); end
-
             % deal with dotfolder posthoc
-            if ~dotfolder, result = result(cell2mat(cellfun(@IsNotDotFolder,result,'UniformOutput',false))); end
-            function res = IsNotDotFolder(f)
-                % no matter whether f is fullpath or not
-                parts = regexp(f,filesep,'split');
-                % use strncmpi instead of p(1) to avoid error when p=''; length >=2 to ignore '' or '.'
-                res = ~any(cell2mat(cellfun(@(p) (length(p)>=2)&&strncmpi(p,'.',1)&&~strcmp(p,'..'),parts,'UniformOutput',false)));
-            end % end sub-function        
+            if ~dotfolder, result = result(~strncmp(result,'.',1)); end
+
+            if fullpath, result = cellfun(@(e) fullfile(path,e),result,'UniformOutput',false); end
         end
 
         function [res] = matchn(nx1,indexn)
@@ -1040,256 +1000,140 @@ classdef ez
         
         function [path, status] = mkdir(path,print2screen)
             % mkdir(path)
-            % makes a new dir, path could be absolute or relative, returns true or false
+            % makes a new dir, path could be absolute or relative, returns the path and true
             % creates all neccessay parent folders (e.g. 'a/b/c', creates a b for c)
-            % if folder exits, does nothing and returns success/true
+            % if folder exits, does nothing and returns success/true. If a file has this name, error
+            % note: input could be a cell array
             
             ez.setdefault({'print2screen',true});
-            if isdir(path)
-                status = true;
-            else
-                status = mkdir(path);
-                if print2screen, disp([path ' created']); end
+            folders = cellstr(path);
+            for i = 1:numel(folders)
+                folder = fullpathof(folders{i});
+                if isfolderpath(folder), continue; end
+                if isthere(folder), error('A file has this name: %s', folder); end
+                [ok,msg] = mkdir(folder);
+                if ~ok, error('Cannot create %s: %s', folder, msg); end
+                if print2screen, disp([folders{i} ' created']); end
             end
-
-            % % mkdir(path)
-            % % makes a new dir, path could be absolute or relative, returns true or false
-            % % creates all neccessay parent folders (e.g. 'a/b/c', creates a b for c)
-            % % if folder exits, still creates and returns success
-            % S = warning('off', 'MATLAB:MKDIR:DirectoryExists');
-            % status = mkdir(path);
-            % disp([path ' created']);
-            % warning(S.state, 'MATLAB:MKDIR:DirectoryExists');
+            status = true;
         end
 
         function rm(path)
             % rm(path)
-            % removes a folder recursively or a file; file supports wildcards
+            % removes files and folders (recursively) for good, without asking
             % if a path does not exist, nothing happens.
-            % note: input could be a n*1 cell array, vectorization supported
+            % supports the wildcards * and ?, but a name that exists exactly as written comes first
+            % of a link, only the link is removed, not what it points to
+            % note: input could be a cell array
 
-            % vectorization, recursive call using cellfun
-            if strcmp(class(path),'cell')
-                cellfun(@(e) ez.rm(e),path,'UniformOutput',false);
-                return; 
-            end
-
-            if isdir(path)
-                rmdir(path, 's');
-                % disp([path ' removed folder']);
-            elseif exist(path,'file') == 2
-                delete(path);
-                % disp([path ' removed file']);
-            end
-        end
-
-        function varargout = cp(varargin)
-            % cp(from, to)
-            % copies a file or folder to new destination
-            % to folder does not have to exist already (if exists, merge the folders)
-            % from and to cannot be the same, otherwise error
-            % note: input could be a n*1 cell array, vectorization supported
-            %       trailing filesep in destination folder does not matter
-            %
-            % e.g.,
-            % 1) both works ez.cp('a.txt','folder'), ez.cp('a.txt','folder/b.txt')
-            % the former copy still has the same name 'a.txt', the latter copy new name 'b.txt'
-            % also ez.cp(['a.txt','b.txt'],'folder')
-            % 2) folder: ez.cp('a','b')-->if b not exists, cp contents of a to b; if b exist, a becomes subfolder of b
-            % kinda combines rn and mv
-            % 3) regular expression
-            % flist = ls("patha", "^filea.+[.]csv$")
-            % cp(flist, "pathb")
-            %
-            % sources supports wildcards
-            % example: ('Projects/my*','../newProjects/')  
-            % copy files and folders beginning with 'my'
-            %
-            % http://www.mathworks.com/help/matlab/ref/copyfile.html
-
-            vectorization = false;
-            % to see whether there is a n*1 cell array input
-            for i = 1:nargin
-                if strcmp(class(varargin{i}),'cell')
-                    vectorization = true;
-                    dim = size(varargin{i});
-                    if dim(2) ~= 1, error('Input only supports n*1 cell array'); end
-                    break;
-                end
-            end
-
-            if vectorization
-                for i = 1:nargin
-                    if ~strcmp(class(varargin{i}),'cell')
-                        varargin{i} = repmat(cellstr(varargin{i}),dim);
-                    end
-                end
-                % reorganize varargin
-                tempParts = [varargin{:}];
-                parts = {};
-                for i = 1:size(tempParts,1)
-                    parts = [parts;{tempParts(i,:)}];
-                end
-                [varargout{1:nargout}] = cellfun(@(e) ez.cp(e{:}),parts,'UniformOutput',false);
-                return;
-            end
-
-            from = varargin{1}; to = varargin{2};
-            % if from is dir
-            if isdir(from)
-                % if to exists
-                if isdir(to)
-                    [dummy,folderName] = fileparts(from);
-                    to = fullfile(to,folderName);
+            items = existing(path, false);
+            for i = 1:numel(items)
+                item = items{i};
+                if isunix
+                    % rmdir could follow a link, and delete has its own wildcards
+                    [status,msg] = system(['rm -rf ' shellquote(item)]);
+                    if status~=0, error('Cannot remove %s: %s', item, msg); end
+                elseif isfolderpath(item)
+                    [ok,msg] = rmdir(item, 's');
+                    if ~ok, error('Cannot remove %s: %s', item, msg); end
                 else
-                    toDir = fileparts(to);
-                    if isempty(toDir), toDir = pwd(); end
-                    if ~isdir(toDir), mkdir(toDir); end
+                    delete(item);
                 end
-                [varargout{1:nargout}] = copyfile(from,to);
-                return;
             end
-
-            [pathstr, name, ext] = fileparts(to);
-            % if to dirlike
-            if isempty(ext)
-                % if to dir not exist
-                if ~isdir(to), mkdir(to); end
-            else
-                toDir = fileparts(to);
-                if isempty(toDir), toDir = pwd(); end
-                if ~isdir(toDir), mkdir(toDir); end
-            end
-            [varargout{1:nargout}] = copyfile(varargin{:});
         end
 
-        function varargout = mv(varargin)
+        function varargout = cp(from, to)
+            % cp(from, to)
+            % copies files and folders
+            %
+            %                                    b is new             b is a folder
+            % ez.cp('a.txt','b')                 b/a.txt              b/a.txt
+            % ez.cp('a.txt','b.txt')             b.txt, an existing file is replaced
+            % ez.cp('a','b'), a is a folder      b is a copy of a     b/a
+            % ez.cp('a','b/'), a is a folder     b/a                  b/a
+            %
+            % Missing folders are made. End the name of a new folder with / if it has a dot, eg, 'v1.2/'
+            % Several sources need a folder:                   ez.cp({'a.txt';'b.txt'},'folder')
+            % Two cell arrays of the same length pair up:      ez.cp({'a.txt';'b.txt'},{'c.txt';'d.txt'})
+            % sources supports the wildcards * and ?, no match does nothing:   ez.cp('Projects/my*','../newProjects/')
+            % regular expression:                              ez.cp(ez.ls('patha','^filea.+[.]csv$'),'pathb')
+            %
+            % A source that does not exist is an error, and so is a folder that is there already: folders are never merged.
+            % All checks come first, so such an error changes nothing.
+            % returns true, if asked
+            pairs = plancopy(from, to);
+            for i = 1:size(pairs,1), transfer(@copyfile, pairs{i,:}); end
+            if nargout, varargout{1} = true; end
+        end
+
+        function varargout = mv(from, to)
             % mv(from, to)
-            % moves a file or folder to new destination
-            % to folder does not have to exist already (if exists, merge the folders)
-            % from and to cannot be the same, otherwise error
-            % note: input could be a n*1 cell array, vectorization supported
-            %       trailing filesep in destination folder does not matter
+            % moves files and folders
             %
-            % e.g.,
-            % ez.mv('a.txt','folder'), ez.mv('a.txt','folder/a.txt'), ez.mv('a.txt','folder/b.txt')
-            % ez.mv('a','b')-->regardless of b exists, a becomes subfolder of b
-            %                  use ez.rn('a','b') to change name a->b
+            %                                    b is new             b is a folder
+            % ez.mv('a.txt','b')                 b/a.txt              b/a.txt
+            % ez.mv('a.txt','b.txt')             b.txt, an existing file is replaced
+            % ez.mv('a','b'), a is a folder      a becomes b          b/a
+            % ez.mv('a','b/'), a is a folder     b/a                  b/a
             %
-            % sources supports wildcards
-            % example: ('Projects/my*','../newProjects/')  
-            % move files and folders beginning with 'my'
-            %
-            % http://www.mathworks.com/help/matlab/ref/movefile.html
-
-            vectorization = false;
-            % to see whether there is a n*1 cell array input
-            for i = 1:nargin
-                if strcmp(class(varargin{i}),'cell')
-                    vectorization = true;
-                    dim = size(varargin{i});
-                    if dim(2) ~= 1, error('Input only supports n*1 cell array'); end
-                    break;
-                end
-            end
-
-            if vectorization
-                for i = 1:nargin
-                    if ~strcmp(class(varargin{i}),'cell')
-                        varargin{i} = repmat(cellstr(varargin{i}),dim);
-                    end
-                end
-                % reorganize varargin
-                tempParts = [varargin{:}];
-                parts = {};
-                for i = 1:size(tempParts,1)
-                    parts = [parts;{tempParts(i,:)}];
-                end
-                [varargout{1:nargout}] = cellfun(@(e) ez.mv(e{:}),parts,'UniformOutput',false);
-                return;
-            end
-
-            from = varargin{1}; to = varargin{2};
-            [pathstr, name, ext] = fileparts(to);
-            % if to dirlike
-            if isempty(ext)
-                % if to dir not exist
-                if ~isdir(to), mkdir(to); end
-            else
-                toDir = fileparts(to);
-                if isempty(toDir), toDir = pwd(); end
-                if ~isdir(toDir), mkdir(toDir); end
-            end
-            [varargout{1:nargout}] = movefile(varargin{:});
+            % An existing file is replaced in every case. All else is as in ez.cp
+            pairs = plancopy(from, to);
+            for i = 1:size(pairs,1), transfer(@movefile, pairs{i,:}); end
+            if nargout, varargout{1} = true; end
         end
 
-        function varargout = rn(varargin)
+        function varargout = rn(old, new)
             % rn(old, new)
+            % renames a file or folder
             % to parent folder must exist already; otherwise error
-            % old and new cannot be the same, otherwise error
-            % note: input could be a n*1 cell array, vectorization supported
+            % old must exist, and old and new cannot be the same, otherwise error
+            % note: input could be two cell arrays of the same length
             % in case new name exists
-            %       if old and new both folders, move old to new as subfolder
+            %       if new is a folder, move old to new as subfolder or file in it
             %       if old and new both files, overwrite the new file with old file without prompt
             % ez.rn('a','b')-->rename folder a to folder b
-            %
-            % http://www.mathworks.com/help/matlab/ref/movefile.html
-            
-            vectorization = false;
-            % to see whether there is a n*1 cell array input
-            for i = 1:nargin
-                if strcmp(class(varargin{i}),'cell')
-                    vectorization = true;
-                    dim = size(varargin{i});
-                    if dim(2) ~= 1, error('Input only supports n*1 cell array'); end
-                    break;
-                end
+            new = cellstr(new);
+            if numel(new)>1
+                old = cellstr(old);
+                if numel(old)~=numel(new), error('old and new must have the same length'); end
+            else
+                old = existing(old, true);
+                new = repmat(new, 1, numel(old));
             end
-
-            if vectorization
-                for i = 1:nargin
-                    if ~strcmp(class(varargin{i}),'cell')
-                        varargin{i} = repmat(cellstr(varargin{i}),dim);
+            pairs = cell(0,2);
+            for i = 1:numel(old)
+                items = existing(old{i}, true);
+                target = fullpathof(new{i});
+                for j = 1:numel(items)
+                    if strcmp(items{j},target), error('This is the same name: %s', target); end
+                    % a to A is a new name, also where upper and lower case are the same
+                    if isfolderpath(target) && ~strcmpi(items{j},target)
+                        pairs = [pairs; plancopy(items{j}, target)];
+                    elseif ~isfolderpath(fileparts(target))
+                        error('Destination parent folder does not exist: %s', fileparts(target));
+                    else
+                        pairs = [pairs; {items{j}, target}];
                     end
                 end
-                % reorganize varargin
-                tempParts = [varargin{:}];
-                parts = {};
-                for i = 1:size(tempParts,1)
-                    parts = [parts;{tempParts(i,:)}];
-                end
-                [varargout{1:nargout}] = cellfun(@(e) ez.rn(e{:}),parts,'UniformOutput',false);
-                return;
             end
-
-            old = varargin{1}; new = varargin{2};
-            [pathstr, name, ext] = fileparts(new);
-            % if new dirlike
-            if isempty(ext)
-                % if new dir exist
-                if isdir(new)
-                    % error('Cannot rename to exising folder name');
-                    [varargout{1:nargout}] = ez.mv(varargin{:});
-                else
-                    [varargout{1:nargout}] = movefile(varargin{:});
-                end
-            else
-                newDir = fileparts(new);
-                if isempty(newDir), newDir = pwd(); end
-                if ~isdir(newDir)
-                    error('Destination parent folder does not exist')
-                else
-                    [varargout{1:nargout}] = movefile(varargin{:});
-                end
-            end
-            
+            checktargets(pairs);
+            for i = 1:size(pairs,1), transfer(@movefile, pairs{i,:}); end
+            if nargout, varargout{1} = true; end
         end
 
         function [status,result] = lns(src,dest)
             % lns(src,dest)
-            % create a soft link
-            % when src is a file, dest could be a target file or a target dir
-            [status,result] = system(['ln -s ' src ' ' dest],'-echo');
+            % create a soft link, not on Windows
+            % when dest is a folder, the link goes inside
+            % src must exist, and the link must be new
+            if ispc, error('ez.lns does not work on Windows'); end
+            src = existing(src, true);
+            if numel(src)~=1, error('src must be one file or folder'); end
+            dest = fullpathof(dest);
+            if isfolderpath(dest), dest = fullfile(dest, nameof(src{1})); end
+            if isthere(dest), error('This exists already: %s', dest); end
+            [status,result] = system(['ln -s ' shellquote(src{1}) ' ' shellquote(dest)]);
+            if status~=0, error('Cannot create the link %s: %s', dest, result); end
         end
 
         function res = getos()
@@ -1400,7 +1244,7 @@ fprintf(fid,' sync mirror:left->right \n');
             if (ispc)
                 winopen(path);
             elseif (ismac)
-                system(['open ', path]);
+                system(['open ' shellquote(path)]);
             else
                 error('unknown operating system to call open()');
             end
@@ -2138,6 +1982,193 @@ end % end ez class
                       %%**************************************************.
                       %%*start internal functions section.
                       %%**************************************************.
+%%**************************************************.
+%%*ez.cp, mv, rn, rm, mkdir, lns, exists, cf.
+%%**************************************************.
+function path = fullpathof(path)
+% full path without a trailing / or \. A link stays a link.
+    path = GetFullPath(char(path), 'lean');
+    if ispc && ~isempty(regexp(path,'^[A-Za-z]:[/\\]?$','once')), return; end
+    path = regexprep(path,'(?<=.)[/\\]+$','');
+end
+
+function result = isfolderpath(path)
+% full path, because exist() also looks in the search path of matlab
+    result = exist(fullpathof(path),'dir')==7;
+end
+
+function result = isthere(path)
+    result = exist(path,'file')~=0 || exist(path,'dir')==7;
+end
+
+function name = nameof(path)
+    [~,name,ext] = fileparts(path);
+    name = [name ext];
+end
+
+function result = haswildcard(path)
+% brackets are no wildcard: 'a[1].txt' must never mean a1.txt
+    result = any(path=='*' | path=='?');
+end
+
+function items = existing(path, required)
+% the existing files and folders for paths and wildcards, as full paths, in order and only once.
+% An exact name comes before a wildcard. An empty name, and a wildcard without a match, give nothing.
+% Any other missing name is an error if required.
+    paths = cellstr(path);
+    items = {};
+    for i = 1:numel(paths)
+        if isempty(paths{i}), continue; end
+        full = fullpathof(paths{i});
+        if isthere(full)
+            found = {full};
+        elseif haswildcard(full)
+            found = matches(full);
+        elseif required
+            error('There is no file or folder %s', full);
+        else
+            found = {};
+        end
+        for j = 1:numel(found)
+            if ~any(strcmp(items,found{j})), items{end+1} = found{j}; end
+        end
+    end
+end
+
+function found = matches(path)
+% the files and folders that fit a full path with wildcards, also in the names of its folders
+    found = {};
+    parent = fileparts(path);
+    if strcmp(parent,path), return; end
+    if haswildcard(parent), parents = matches(parent); else parents = {parent}; end
+    pattern = nameof(path);
+    expr = regexprep(pattern,'([\\.+^$(){}|\[\]])','\\$1');
+    expr = ['^' strrep(strrep(expr,'*','.*'),'?','.') '$'];
+    for i = 1:numel(parents)
+        if ~isfolderpath(parents{i}), continue; end
+        listing = dir(parents{i});
+        names = sort({listing.name});
+        for j = 1:numel(names)
+            % as in the shell, * does not match hidden files
+            if any(strcmp(names{j},{'.','..'})) || (names{j}(1)=='.' && pattern(1)~='.'), continue; end
+            if ~isempty(regexp(names{j},expr,'once')), found{end+1} = fullfile(parents{i},names{j}); end
+        end
+    end
+end
+
+function pairs = plancopy(from, to)
+% every {from, to} of ez.cp and ez.mv, after all checks, so that an error changes nothing
+    to = cellstr(to);
+    pairs = cell(0,2);
+    if numel(to)>1
+        from = cellstr(from);
+        if numel(from)==1, from = repmat(from,1,numel(to)); end
+        if numel(from)~=numel(to), error('from and to must have the same length'); end
+        for i = 1:numel(to), pairs = [pairs; plancopy(from{i}, to{i})]; end
+        checktargets(pairs);
+        return;
+    end
+    items = existing(from, true);
+    if isempty(items) || isempty(to) || isempty(to{1}), return; end
+    to = to{1};
+    full = fullpathof(to);
+    % '*' also matches the destination itself
+    named = cellfun(@fullpathof, cellstr(from), 'UniformOutput', false);
+    if numel(items)>1, items = items(~strcmp(items,full) | ismember(items,named)); end
+    several = numel(items)>1;
+    slash = any(to(end)=='/\');
+    folders = cellfun(@isfolderpath, items);
+    [~,~,ext] = fileparts(full);
+
+    % whether the destination means a folder. The first rule that fits counts:
+    % 1. It exists as a folder or a file. 2. It ends with a slash.
+    % 3. It is new: a folder for several sources or a folder, and for a name without extension
+    whole = false;
+    if isfolderpath(full)
+        into = true;
+    elseif isthere(full)
+        if slash || several || folders(1), error('This must be a folder, but it is a file: %s', full); end
+        into = false;
+    elseif slash
+        into = true;
+    elseif several
+        if ~isempty(ext) && ~all(folders), error('%d sources need a folder, not one file name: %s. End it with / if it is a folder.', numel(items), full); end
+        into = true;
+    else
+        whole = folders(1);     % a becomes b, or b a copy of a
+        into = ~whole && isempty(ext);
+    end
+
+    for i = 1:numel(items)
+        if into, target = fullfile(full, nameof(items{i})); else target = full; end
+        if strcmp(items{i},target), error('This is the same file: %s', target); end
+        if folders(i) && strncmp([target filesep],[items{i} filesep],length(items{i})+1), error('A folder cannot go into itself: %s', items{i}); end
+        if isfolderpath(target) || (folders(i) && isthere(target)), error('This exists already: %s', target); end
+        pairs = [pairs; {items{i}, target}];
+    end
+    checktargets(pairs);
+end
+
+function checktargets(pairs)
+    if numel(unique(pairs(:,2)))<size(pairs,1), error('Several sources would become the same file: %s', sprintf('%s ', pairs{:,1})); end
+end
+
+function transfer(fun, from, to)
+% copies or moves one file or folder to its new path. fun: @copyfile or @movefile
+    folder = fileparts(to);
+    if ~isfolderpath(folder)
+        [ok,msg] = mkdir(folder);
+        if ~ok, error('Cannot create %s: %s', folder, msg); end
+    end
+    [ok,msg] = fun(from, to, 'f');
+    if ~ok, error('Cannot copy or move %s to %s: %s', from, to, msg); end
+end
+
+function text = shellquote(text)
+    text = ['''' strrep(text,'''','''\''''') ''''];
+end
+
+function folder = xplorerfolder()
+% the folder in the active pane of xplorer2, or ''. Reads its address bar, without keys or the clipboard
+    script = [tempname '.ps1'];
+    answer = [tempname '.txt'];
+    lines = xplorerscript();
+    fid = fopen(script,'w');
+    fprintf(fid,'%s\r\n',lines{:});
+    fclose(fid);
+    system(['powershell -NoProfile -ExecutionPolicy Bypass -File "' script '" "' answer '"']);
+    folder = '';
+    if exist(answer,'file')
+        fid = fopen(answer,'r');
+        folder = native2unicode(fread(fid,[1 Inf],'*uint8'),'UTF-8');
+        fclose(fid);
+        delete(answer);
+    end
+    delete(script);
+end
+
+function lines = xplorerscript()
+    lines = {
+        'param($answer)'
+        '$ErrorActionPreference = ''Stop'''
+        '$code = ''[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);'
+        '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr size, System.Text.StringBuilder text);'''
+        '$api = Add-Type -PassThru -Namespace Ez -Name Api -MemberDefinition $code'
+        'function Find-Folder($parent) {'
+        '    $child = [IntPtr]::Zero'
+        '    while (($child = $api::FindWindowEx($parent, $child, [NullString]::Value, [NullString]::Value)) -ne [IntPtr]::Zero) {'
+        '        $text = New-Object Text.StringBuilder 32768'
+        '        [void]$api::SendMessage($child, 13, [IntPtr]32768, $text)'
+        '        if ([IO.Path]::IsPathRooted($text) -and [IO.Directory]::Exists($text)) { return [string]$text }'
+        '        $found = Find-Folder $child'
+        '        if ($found) { return $found }'
+        '    }'
+        '}'
+        '$window = Get-Process xplorer2* | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1'
+        'if ($window) { [IO.File]::WriteAllText($answer, [string](Find-Folder $window.MainWindowHandle)) }'
+        };
+end
+
 %%**************************************************.
 %%*ez.ls, fls.
 %%**************************************************.
