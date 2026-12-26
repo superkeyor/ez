@@ -25,7 +25,7 @@ classdef ez
     %       stepfolder(step)
     % 
     %       typeof(sth), type(sth), str(sth), num(sth), len(sth)
-    %       ls([[path, ]regex, fullpath, dotfile]), fls([[path, ]regex,dotf]), lsd([[path, ]regex, fullpath ,dotfolder])
+    %       ls([pattern, folder, 'folder',folder, 'regex',expr, 'full',true, 'hidden',false]), fls() and lsd() with the same arguments
     %
     %       trim(str,how[,chars])
     %       join(sep,string1,string2) or join(sep,array)
@@ -462,11 +462,11 @@ classdef ez
                 
             projFolder = ez.parentdir(csd);
             if ischar(step)
-                folder = ez.lsd(projFolder,step);
+                folder = ez.lsd(projFolder,'regex',step);
                 folder = folder{1};
                 folder = ez.joinpath(projFolder,folder);
             elseif isnumeric(step)
-                steps = ez.lsd(projFolder,'^\d\d'); % a cell of all folders like 01Original, 06Set
+                steps = ez.lsd(projFolder,'regex','^\d\d'); % a cell of all folders like 01Original, 06Set
                 [dummy, currentStep] = ez.splitpath(csd);
                 currentStepNum = find(strcmp(steps,currentStep));
                 if ~isempty(currentStepNum), targetStep = steps{currentStepNum+step}; else targetStep = currentStep; end
@@ -834,158 +834,36 @@ classdef ez
             [varargout{1:nargout}] = length(varargin{:}); 
         end
 
-        function result = ls(rootdir, expstr, fullpath, dotfile)
-            % ls(), ls(path), ls(regex), ls(path, regex), ls(path, regex, fullpath), ls(rootdir, expstr, fullpath, dotfile)
-            % if path is missing, refers to current working directory
-            % dotfile refers to a file whose name starts with a dot, eg, .DS_Store ._file
-            % returns a nx1 cell of files in directory with fullpath (default fullpath=true) and without dotfile (default dotfile=false)
-            % ls(path,regex) regex is case sensitive by default
-            switch nargin
-                case 0
-                    rootdir = pwd;
-                    expstr = '.*';
-                    recursive = false;
-                    fullpath = true;
-                    dotfile = false;
-                case 1
-                    % the first arg is tenatively rootdir
-                    % user passed an existing dir
-                    if isfolderpath(rootdir)
-                        rootdir = rootdir;
-                        expstr = '.*';
-                    % user passed a regex
-                    else
-                        expstr = rootdir;
-                        rootdir = pwd;
-                    end
-                    recursive = false;
-                    fullpath = true;
-                    dotfile = false;
-                case 2
-                    rootdir = rootdir;
-                    expstr = expstr;
-                    recursive = false;
-                    fullpath = true;
-                    dotfile = false;
-                case 3
-                    rootdir = rootdir;
-                    expstr = expstr;
-                    recursive = false;
-                    fullpath = fullpath;
-                    dotfile = false;
-                case 4
-                    rootdir = rootdir;
-                    expstr = expstr;
-                    recursive = false;
-                    fullpath = fullpath;
-                    dotfile = dotfile;                    
-            end
-            result = regexpdir(rootdir, expstr, recursive);
-
-            if ~fullpath, result = regexprep(result,'^.*[/\\]',''); end
-
-            % deal with dotfile posthoc
-            if ~dotfile, result = result(cellfun(@isempty, regexp(result,'(^|[/\\])\.[^/\\]*$','once'))); end
+        function result = ls(varargin)
+            % ls(), ls(pattern), ls(pattern, folder), ls(..., 'folder',folder, 'regex',expr, 'full',true, 'hidden',false)
+            % returns a nx1 cell of the files in a folder, without its folders: ez.lsd lists those
+            %
+            % ez.ls()                             all files in the current folder
+            % ez.ls('*.csv')                      in the current folder
+            % ez.ls('*.csv', '~/Downloads')       in another folder; the same as ez.ls('~/Downloads/*.csv')
+            % ez.ls('~/Downloads')                all files in it
+            % ez.ls('regex','nii$')               names that match a regular expression, case sensitive
+            % ez.ls('~/Downloads','regex','nii$') in another folder; the same as ez.ls('regex','nii$','folder','~/Downloads')
+            %
+            % Nothing found gives an empty cell, also for a misspelled folder: ez.ls('Downlods') looks for a file with that name.
+            % ez.ls('folder','Downlods') is an error.
+            %
+            % pattern: names with the wildcards * and ?, default '*'
+            % full: full paths, or only the names. hidden: also names that start with a dot, eg, .DS_Store
+            result = listing(varargin, false, false, true);
         end
 
-        function result = fls(rootdir, expstr, dotf)
-            % fls(), fls(path), fls(regex), fls(path, regex), fls(rootdir, expstr, dotf)
-            % if path is missing, refers to current working directory
-            % dotf refers to a file/folder whose name starts with a dot, eg, .DS_Store ._file .ignore/ (default dotf=false)
-            % returns a nx1 cell of files in directory with fullpath recursively without dotf
-            % fls(path,regex) regex is case sensitive by default
-            switch nargin
-                case 0
-                    rootdir = pwd;
-                    expstr = '.*';
-                    recursive = true;
-                    dotf = false;
-                case 1
-                    % the first arg is tenatively rootdir
-                    % user passed an existing dir
-                    if isfolderpath(rootdir)
-                        rootdir = rootdir;
-                        expstr = '.*';
-                    % user passed a regex
-                    else
-                        expstr = rootdir;
-                        rootdir = pwd;
-                    end
-                    recursive = true;
-                    dotf = false;
-                case 2
-                    rootdir = rootdir;
-                    expstr = expstr;
-                    recursive = true;
-                    dotf = false;
-                case 3
-                    rootdir = rootdir;
-                    expstr = expstr;
-                    recursive = true;
-                    dotf = dotf;
-            end
-            result = regexpdir(rootdir, expstr, recursive);
-
-            % deal with dotf posthoc, only below rootdir, which may be in a folder with a dot itself
-            if ~dotf
-                start = length(fullfile(rootdir,filesep))+1;
-                below = cellfun(@(f) f(start:end),result,'UniformOutput',false);
-                result = result(cellfun(@isempty, regexp(below,'(^|[/\\])\.','once')));
-            end
+        function result = fls(varargin)
+            % fls(), fls(pattern), fls(pattern, folder), fls(..., 'folder',folder, 'regex',expr, 'full',true, 'hidden',false)
+            % returns a nx1 cell of the files in a folder and all its subfolders. Arguments as in ez.ls
+            % hidden: also files whose name, or whose subfolder's name, starts with a dot
+            result = listing(varargin, false, true, true);
         end
 
-        function result = lsd(path,regex,fullpath,dotfolder)
-            % ls directory, lsd(), lsd(path), lsd(regex), lsd(path, regex), lsd(path, regex, fullpath), lsd(path,regex,fullpath,dotfolder)
-            % path defaults to pwd, not recursive; support case-sensitive regex, default .*
-            % returns a nx1 cell with all subfolder's names (only names, sorted ascending), or an empty 0 x 1 cell.
-            % fullpath defaults to false
-            switch nargin
-                case 0
-                    path = pwd;
-                    regex = '.*';
-                    fullpath = false;
-                    dotfolder = false;
-                case 1
-                    % the first arg is tenatively path
-                    % user passed an existing dir
-                    if isfolderpath(path)
-                        path = path;
-                        regex = '.*';
-                    % user passed a regex
-                    else
-                        regex = path;
-                        path = pwd;
-                    end
-                    fullpath = false;
-                    dotfolder = false;
-                case 2
-                    path = path;
-                    regex = regex;
-                    fullpath = false;
-                    dotfolder = false;
-                case 3
-                    path = path;
-                    regex = regex;
-                    fullpath = fullpath;
-                    dotfolder = false;
-                case 4
-                    path = path;
-                    regex = regex;
-                    fullpath = fullpath;
-                    dotfolder = dotfolder;
-            end
-            listing = dir(path);
-            issub = [listing(:).isdir]; % returns logical vector
-            folderNames = {listing(issub).name}';
-            folderNames(ismember(folderNames,{'.','..'})) = []; % get rid of . ..
-            ind = cellfun(@(x)( ~isempty(x) ), regexp(folderNames, regex));
-            result = folderNames(ind);
-            result = sort(result); % ascending order
-
-            % deal with dotfolder posthoc
-            if ~dotfolder, result = result(~strncmp(result,'.',1)); end
-
-            if fullpath, result = cellfun(@(e) fullfile(path,e),result,'UniformOutput',false); end
+        function result = lsd(varargin)
+            % lsd(), lsd(pattern), lsd(pattern, folder), lsd(..., 'folder',folder, 'regex',expr, 'full',false, 'hidden',false)
+            % returns a nx1 cell of the folders in a folder, by default their names only. Arguments as in ez.ls
+            result = listing(varargin, true, false, false);
         end
 
         function [res] = matchn(nx1,indexn)
@@ -998,14 +876,14 @@ classdef ez
            res = nx1(ind);
         end
         
-        function [path, status] = mkdir(path,print2screen)
+        function [path, status] = mkdir(path,print2scr)
             % mkdir(path)
             % makes a new dir, path could be absolute or relative, returns the path and true
             % creates all neccessay parent folders (e.g. 'a/b/c', creates a b for c)
             % if folder exits, does nothing and returns success/true. If a file has this name, error
             % note: input could be a cell array
             
-            ez.setdefault({'print2screen',true});
+            ez.setdefault({'print2scr',true});
             folders = cellstr(path);
             for i = 1:numel(folders)
                 folder = fullpathof(folders{i});
@@ -1013,7 +891,7 @@ classdef ez
                 if isthere(folder), error('A file has this name: %s', folder); end
                 [ok,msg] = mkdir(folder);
                 if ~ok, error('Cannot create %s: %s', folder, msg); end
-                if print2screen, disp([folders{i} ' created']); end
+                if print2scr, disp([folders{i} ' created']); end
             end
             status = true;
         end
@@ -1042,8 +920,8 @@ classdef ez
             end
         end
 
-        function varargout = cp(from, to)
-            % cp(from, to)
+        function varargout = cp(src, dest)
+            % cp(src, dest)
             % copies files and folders
             %
             %                                    b is new             b is a folder
@@ -1056,18 +934,18 @@ classdef ez
             % Several sources need a folder:                   ez.cp({'a.txt';'b.txt'},'folder')
             % Two cell arrays of the same length pair up:      ez.cp({'a.txt';'b.txt'},{'c.txt';'d.txt'})
             % sources supports the wildcards * and ?, no match does nothing:   ez.cp('Projects/my*','../newProjects/')
-            % regular expression:                              ez.cp(ez.ls('patha','^filea.+[.]csv$'),'pathb')
+            % regular expression:                              ez.cp(ez.ls('patha','regex','^filea.+[.]csv$'),'pathb')
             %
             % A source that does not exist is an error, and so is a folder that is there already: folders are never merged.
             % All checks come first, so such an error changes nothing.
             % returns true, if asked
-            pairs = plancopy(from, to);
+            pairs = plancopy(src, dest, true);
             for i = 1:size(pairs,1), transfer(@copyfile, pairs{i,:}); end
             if nargout, varargout{1} = true; end
         end
 
-        function varargout = mv(from, to)
-            % mv(from, to)
+        function varargout = mv(src, dest)
+            % mv(src, dest)
             % moves files and folders
             %
             %                                    b is new             b is a folder
@@ -1076,39 +954,40 @@ classdef ez
             % ez.mv('a','b'), a is a folder      a becomes b          b/a
             % ez.mv('a','b/'), a is a folder     b/a                  b/a
             %
-            % An existing file is replaced in every case. All else is as in ez.cp
-            pairs = plancopy(from, to);
+            % ez.mv('a.txt','folder') is an error if folder/a.txt exists. To replace it, write ez.mv('a.txt','folder/a.txt')
+            % All else is as in ez.cp
+            pairs = plancopy(src, dest, false);
             for i = 1:size(pairs,1), transfer(@movefile, pairs{i,:}); end
             if nargout, varargout{1} = true; end
         end
 
-        function varargout = rn(old, new)
-            % rn(old, new)
+        function varargout = rn(src, dest)
+            % rn(src, dest)
             % renames a file or folder
             % to parent folder must exist already; otherwise error
-            % old must exist, and old and new cannot be the same, otherwise error
+            % src must exist, and src and dest cannot be the same, otherwise error
             % note: input could be two cell arrays of the same length
-            % in case new name exists
-            %       if new is a folder, move old to new as subfolder or file in it
-            %       if old and new both files, overwrite the new file with old file without prompt
+            % in case dest exists
+            %       if dest is a folder, move src to dest as subfolder or file in it
+            %       if src and dest both files, overwrite dest with src without prompt
             % ez.rn('a','b')-->rename folder a to folder b
-            new = cellstr(new);
-            if numel(new)>1
-                old = cellstr(old);
-                if numel(old)~=numel(new), error('old and new must have the same length'); end
+            dest = cellstr(dest);
+            if numel(dest)>1
+                src = cellstr(src);
+                if numel(src)~=numel(dest), error('src and dest must have the same length'); end
             else
-                old = existing(old, true);
-                new = repmat(new, 1, numel(old));
+                src = existing(src, true);
+                dest = repmat(dest, 1, numel(src));
             end
             pairs = cell(0,2);
-            for i = 1:numel(old)
-                items = existing(old{i}, true);
-                target = fullpathof(new{i});
+            for i = 1:numel(src)
+                items = existing(src{i}, true);
+                target = fullpathof(dest{i});
                 for j = 1:numel(items)
                     if strcmp(items{j},target), error('This is the same name: %s', target); end
                     % a to A is a new name, also where upper and lower case are the same
                     if isfolderpath(target) && ~strcmpi(items{j},target)
-                        pairs = [pairs; plancopy(items{j}, target)];
+                        pairs = [pairs; plancopy(items{j}, target, false)];
                     elseif ~isfolderpath(fileparts(target))
                         error('Destination parent folder does not exist: %s', fileparts(target));
                     else
@@ -1149,13 +1028,13 @@ classdef ez
             end
         end
 
-        function [status,result] = execute(command,print2screen)
+        function [status,result] = execute(command,print2scr)
             % [status,result] = execute(command)
             % execute operating system command and returns output
             % also displays (echoes) the command output in the MATLAB Command Window
 
-            ez.setdefault({'print2screen',true});
-            if print2screen
+            ez.setdefault({'print2scr',true});
+            if print2scr
                 % '-echo' also displays (echoes) the command output in the MATLAB Command Window
                 [status,result] = system(command,'-echo');
             else
@@ -1983,7 +1862,7 @@ end % end ez class
                       %%*start internal functions section.
                       %%**************************************************.
 %%**************************************************.
-%%*ez.cp, mv, rn, rm, mkdir, lns, exists, cf.
+%%*ez.ls, fls, lsd, cp, mv, rn, rm, mkdir, lns, exists, cf.
 %%**************************************************.
 function path = fullpathof(path)
 % full path without a trailing / or \. A link stays a link.
@@ -2042,8 +1921,7 @@ function found = matches(path)
     if strcmp(parent,path), return; end
     if haswildcard(parent), parents = matches(parent); else parents = {parent}; end
     pattern = nameof(path);
-    expr = regexprep(pattern,'([\\.+^$(){}|\[\]])','\\$1');
-    expr = ['^' strrep(strrep(expr,'*','.*'),'?','.') '$'];
+    expr = wildcardexpr(pattern);
     for i = 1:numel(parents)
         if ~isfolderpath(parents{i}), continue; end
         listing = dir(parents{i});
@@ -2056,27 +1934,99 @@ function found = matches(path)
     end
 end
 
-function pairs = plancopy(from, to)
-% every {from, to} of ez.cp and ez.mv, after all checks, so that an error changes nothing
-    to = cellstr(to);
+function expr = wildcardexpr(pattern)
+% a wildcard as a regular expression: * ? [abc] [!abc]
+    expr = regexprep(pattern,'([\\.+^$(){}|])','\\$1');
+    if isempty(regexp(expr,'\[.+\]','once')), expr = regexprep(expr,'([\[\]])','\\$1'); else expr = strrep(expr,'[!','[^'); end
+    expr = ['^' strrep(strrep(expr,'*','.*'),'?','.') '$'];
+end
+
+function result = listing(args, wantfolders, deep, full)
+% shared by ez.ls, fls and lsd
+    names = {'folder','regex','full','hidden'};
+    where = {'*','.'};
+    n = 0;
+    % the first arguments are the pattern and the folder, the rest are pairs of a name and its value
+    while ~isempty(args) && n<2 && ~(mod(numel(args),2)==0 && ischar(args{1}) && any(strcmp(args{1},names)))
+        n = n+1;
+        where{n} = char(args{1});
+        if isempty(where{n}), error('The pattern or the folder is empty'); end
+        args(1) = [];
+    end
+    if mod(numel(args),2)~=0 || (~isempty(args) && ~iscellstr(args(1:2:end)))
+        error('After the pattern and the folder write names and values, eg, ez.ls(folder,''regex'',''nii$'',''full'',false)');
+    end
+    expr = ''; hidden = false;
+    for i = 1:2:numel(args)
+        switch args{i}
+            case 'folder'
+                if n==2, error('The folder is given twice'); end
+                where{2} = char(args{i+1});
+                if isempty(where{2}), error('The pattern or the folder is empty'); end
+            case 'regex', expr = args{i+1};
+            case 'full', full = args{i+1};
+            case 'hidden', hidden = args{i+1};
+            otherwise, error('There is no option %s. ez.ls has: folder, regex, full, hidden', args{i});
+        end
+    end
+
+    start = fullpathof(where{2});
+    if ~isfolderpath(start), error('The second argument or ''folder'' is a folder, and there is no folder %s. For a regular expression write ez.ls(folder,''regex'',expr)', start); end
+    pattern = where{1};
+    if isempty(regexp(pattern,'^([/\\~]|[A-Za-z]:)','once')), pattern = [start filesep pattern]; end
+    if isfolderpath(pattern)
+        start = fullpathof(pattern);
+        pattern = '*';
+    else
+        [start,name,ext] = fileparts(pattern);
+        pattern = [name ext];
+        start = fullpathof(start);
+        % a script may ask for a folder that is not there yet
+        if ~isfolderpath(start), result = cell(0,1); return; end
+    end
+    hidden = hidden || pattern(1)=='.';
+    result = walkfolder(start, wantfolders, deep, hidden);
+    short = regexprep(result,'^.*[/\\]','');
+    if isthere([start filesep pattern]), keep = strcmp(short,pattern); else keep = ~cellfun(@isempty, regexp(short,wildcardexpr(pattern),'once')); end
+    if ~isempty(expr), keep = keep & ~cellfun(@isempty, regexp(short,expr,'once')); end
+    result = sort(result(keep));
+    if ~full, result = regexprep(result,'^.*[/\\]',''); end
+    result = reshape(result,[],1);
+end
+
+function found = walkfolder(folder, wantfolders, deep, hidden)
+    found = cell(0,1);
+    items = dir(folder);
+    for i = 1:numel(items)
+        name = items(i).name;
+        if any(strcmp(name,{'.','..'})) || (~hidden && name(1)=='.'), continue; end
+        path = fullfile(folder,name);
+        if items(i).isdir==wantfolders, found{end+1,1} = path; end
+        if deep && items(i).isdir, found = [found; walkfolder(path, wantfolders, deep, hidden)]; end
+    end
+end
+
+function pairs = plancopy(src, dest, copying)
+% every {src, dest} of ez.cp and ez.mv, after all checks, so that an error changes nothing
+    dest = cellstr(dest);
     pairs = cell(0,2);
-    if numel(to)>1
-        from = cellstr(from);
-        if numel(from)==1, from = repmat(from,1,numel(to)); end
-        if numel(from)~=numel(to), error('from and to must have the same length'); end
-        for i = 1:numel(to), pairs = [pairs; plancopy(from{i}, to{i})]; end
+    if numel(dest)>1
+        src = cellstr(src);
+        if numel(src)==1, src = repmat(src,1,numel(dest)); end
+        if numel(src)~=numel(dest), error('src and dest must have the same length'); end
+        for i = 1:numel(dest), pairs = [pairs; plancopy(src{i}, dest{i}, copying)]; end
         checktargets(pairs);
         return;
     end
-    items = existing(from, true);
-    if isempty(items) || isempty(to) || isempty(to{1}), return; end
-    to = to{1};
-    full = fullpathof(to);
+    items = existing(src, true);
+    if isempty(items) || isempty(dest) || isempty(dest{1}), return; end
+    dest = dest{1};
+    full = fullpathof(dest);
     % '*' also matches the destination itself
-    named = cellfun(@fullpathof, cellstr(from), 'UniformOutput', false);
+    named = cellfun(@fullpathof, cellstr(src), 'UniformOutput', false);
     if numel(items)>1, items = items(~strcmp(items,full) | ismember(items,named)); end
     several = numel(items)>1;
-    slash = any(to(end)=='/\');
+    slash = any(dest(end)=='/\');
     folders = cellfun(@isfolderpath, items);
     [~,~,ext] = fileparts(full);
 
@@ -2103,7 +2053,7 @@ function pairs = plancopy(from, to)
         if into, target = fullfile(full, nameof(items{i})); else target = full; end
         if strcmp(items{i},target), error('This is the same file: %s', target); end
         if folders(i) && strncmp([target filesep],[items{i} filesep],length(items{i})+1), error('A folder cannot go into itself: %s', items{i}); end
-        if isfolderpath(target) || (folders(i) && isthere(target)), error('This exists already: %s', target); end
+        if isfolderpath(target) || (isthere(target) && (folders(i) || (into && ~copying))), error('This exists already: %s', target); end
         pairs = [pairs; {items{i}, target}];
     end
     checktargets(pairs);
@@ -2113,15 +2063,15 @@ function checktargets(pairs)
     if numel(unique(pairs(:,2)))<size(pairs,1), error('Several sources would become the same file: %s', sprintf('%s ', pairs{:,1})); end
 end
 
-function transfer(fun, from, to)
+function transfer(fun, src, dest)
 % copies or moves one file or folder to its new path. fun: @copyfile or @movefile
-    folder = fileparts(to);
+    folder = fileparts(dest);
     if ~isfolderpath(folder)
         [ok,msg] = mkdir(folder);
         if ~ok, error('Cannot create %s: %s', folder, msg); end
     end
-    [ok,msg] = fun(from, to, 'f');
-    if ~ok, error('Cannot copy or move %s to %s: %s', from, to, msg); end
+    [ok,msg] = fun(src, dest, 'f');
+    if ~ok, error('Cannot copy or move %s to %s: %s', src, dest, msg); end
 end
 
 function text = shellquote(text)
@@ -2168,80 +2118,6 @@ function lines = xplorerscript()
         'if ($window) { [IO.File]::WriteAllText($answer, [string](Find-Folder $window.MainWindowHandle)) }'
         };
 end
-
-%%**************************************************.
-%%*ez.ls, fls.
-%%**************************************************.
-% modified from http://www.mathworks.com/matlabcentral/fileexchange/16216-regexpdir
-function dirlist = regexpdir(rootdir, expstr, recursive)
-% REGEXPDIR Gives a directory listing based on a regular expression
-%    REGEXPDIR(ROOTDIR, REGEXP) gives a directory listing of the directory 
-%    ROOTDIR based on the pattern specified by the regular expression
-%    REGEXP. 
-% 
-%    REGEXPDIR(ROOTDIR, REGEXP, RECURSIVE) By default REGEXPDIR traverses 
-%    all subdirectories recursively. This behaviour can be controlled by
-%    supplying the optional boolean RECURSIVE. Setting this to 'false' will
-%    limit the function to the directory specified in ROOTDIR. 
-% 
-%    Example:
-%     rootdir = 'C:\';
-%     expstr = '^.*\.exe$';
-%     dirlist = regexpdir(rootdir, expstr);
-% 
-%    The above example will return any EXE files on the C-drive. 
-% 
-%    By default REGEXPDIR searches case insensitive (I changed to case sensitve by default--Jerry). To make it case
-%    senstitive please specify it in the regular expression by adding 
-%    '(?-i)' to it. Ommitting to specify the beginning '^' and ending '$'
-%    of the regular expression may result in unexpected behaviour.
-% 
-%    Have a look at the source code for more information. For more 
-%    info on this function and how to use it, bug reports, feature
-%    requests, etc. feel free to contact the author.
-% 
-%    See also DIR, REGEXP, REGEXPTRANSLATE
-
-%==========================================================================
-% B.C. Hamans (b.c.hamans@rad.umcn.nl)                                 2007
-%==========================================================================
-
-% Check input arguments
-% error(nargchk(2, 3, nargin));
-if ~exist('recursive','var'); recursive = true; end
-
-% Check if the root directory contains a trailing file seperator or supply
-rootdir = char(rootdir); 
-if ~strcmp(rootdir(length(rootdir)), filesep); rootdir=[rootdir filesep]; end
-
-% Remember initial starting directory when traversing. 
-persistent basedir; if isempty(basedir); basedir = rootdir; end
-
-% Traverse the structure
-% dirlist = cell({}); dirtree = dir(rootdir);
-dirlist = cell(0,1); dirtree = dir(rootdir);
-for h = find([dirtree.isdir]);
-    if ~any(strcmp({'.','..'}, dirtree(h).name));
-        % if regexpi(strrep(fullfile(rootdir, dirtree(h).name, filesep), basedir, ''), expstr);
-        %     dirlist = [dirlist; fullfile(rootdir, dirtree(h).name, filesep)];
-        % end
-        if recursive;
-            dirlist = [dirlist; regexpdir(fullfile(rootdir, dirtree(h).name, filesep), expstr, recursive)];
-        end
-    end
-end
-for i = find(~[dirtree.isdir]);
-    % if regexpi(strrep(fullfile(rootdir, dirtree(i).name), basedir, ''), expstr);
-    if regexp(dirtree(i).name, expstr);
-        dirlist = [dirlist; fullfile(rootdir, dirtree(i).name)];
-    end
-end
-end
-%==========================================================================
-% Changelog:
-% 03-09-2007 v1.00 (BCH)  Initial release
-% 20-09-2007 v1.01 (BCH)  Proper solution for persistent variable 'basedir'
-%==========================================================================
 
 %%**************************************************.
 %%*ez.pprint.
