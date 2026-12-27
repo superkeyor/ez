@@ -21,18 +21,18 @@ classdef ez
     %       cwd(), pwd(), csd(), csf(), cf(), parentdir(path) pr(), whichdir(mfilename)
     %       isdirlike(path), isfilelike(path), 
     %       isdir(path), isfile(path), exists(path)
-    %       abspath(), addpath(path), splitpath(path) sp(), joinpath(path1, path2) jp(), trimdir(path), cd(path)
+    %       fullpath(path), addpath(path), splitpath(path) sp(), joinpath(path1, path2) jp(), trimdir(path), cd(path)
     %       stepfolder(step)
     % 
-    %       typeof(sth), type(sth), str(sth), num(sth), len(sth)
+    %       typeof(sth), type(sth), str(sth), num(x), len(sth)
     %       ls([pattern, folder, 'folder',folder, 'regex',expr, 'full',true, 'hidden',false]), fls() and lsd() with the same arguments
     %
-    %       trim(str,how[,chars])
+    %       trim(x,how[,chars])
     %       join(sep,string1,string2) or join(sep,array)
     %       replace(cellArray, item, replacement)
     %
     %       mkdir(path), rm(path), cp(src, dest), mv(src, dest), rn(src, dest), lns(src, dest)
-    %       execute(cmd), open(path)
+    %       run(cmd), open(path)
     %
     %       Alert(msg), result = Confirm(msg), results = Inputs(values[, defaults, title]), 
     %       GetDir([title, path]), 
@@ -48,7 +48,7 @@ classdef ez
     %
     %       readx, savex, header, append
     %
-    %       gmail(email, subject, content, sender, user, pass) 
+    %       gmail(to, subject, body, sender, email, password) 
     %
     %       export(), ps2pdf()
     %       exe_   portable exe
@@ -194,11 +194,12 @@ classdef ez
             [varargout{1:nargout}] = pause(varargin{:}); 
         end
 
-        function lines = readlines(file)
-            % (file)
+        function lines = readlines(path)
+            % readlines(path)
+            % path: one file name, a string
             % read file into a nx1 cell
             % line's trailing space trimmed and newline character removed
-            fid = fopen(file);
+            fid = fopen(path);
             lines = {};
             i = 1;
             while ~feof(fid)
@@ -209,17 +210,17 @@ classdef ez
             fclose(fid);
         end
 
-        function writeline(line,file)
-            % (line[,file])
+        function writeline(line,path)
+            % (line[,path])
             % Inputs:
             %   line, a line in string type  (num2str, mat2str)
-            %   file--optional, file path, defaults to "output.txt" in the current working directory
+            %   path--optional, file path, a string, defaults to "output.txt" in the current working directory
             % Append a line to file and also display the line on screen
             % returns nothing
 
-            if ~exist('file','var'), file = 'output.txt'; end
+            if nargin<2, path = 'output.txt'; end
 
-            fid = fopen(file,'a');
+            fid = fopen(path,'a');
             fprintf(fid,'%s\n',line);
             fclose(fid);
 
@@ -227,9 +228,11 @@ classdef ez
             fprintf('%s\n',line);
         end
 
-        function logon(file)
-            if nargin<1, file='diary.log'; end
-            diary(file);
+        function logon(path)
+            % logon([path])
+            % also writes everything that is displayed to a file, until logoff. path: a string, defaults to 'diary.log'
+            if nargin<1, path='diary.log'; end
+            diary(path);
             fprintf('log on at %s\n',ez.moment());
         end
 
@@ -474,8 +477,9 @@ classdef ez
             end
         end
 
-        function varargout = abspath(varargin)
-            % abspath(varargin)
+        function varargout = fullpath(varargin)
+            % fullpath(path)
+            % path: a string, or a cell array of strings
             [varargout{1:nargout}] = GetFullPath(varargin{:}); 
         end
 
@@ -573,7 +577,7 @@ classdef ez
             [varargout{1:nargout}] = ez.joinpath(varargin{:}); 
         end
 
-        function result = trim(s,varargin)
+        function result = trim(x,varargin)
             % Merge multiple spaces to single space in the middle, and remove trailing/leading spaces
             % trim(s [, how [,chars]])
             %     s: a string 
@@ -613,7 +617,7 @@ classdef ez
                 expression = sprintf('(?<=[(%s)])(%s)*|^(%s)+|(%s)+$',chars,chars,chars,chars);
             end % end if how
 
-            result = regexprep(s, expression, '');
+            result = regexprep(x, expression, '');
         end
         
         function result = join(sep,varargin)
@@ -802,15 +806,16 @@ classdef ez
             [varargout{1:nargout}] = num2str(varargin{:}); 
         end
 
-        function result = num(sth)
-            % num(sth)
+        function result = num(x)
+            % num(x)
+            % x: a string or a number
             % converts a string to number. if input a num, still return that num
             % '1 23 6 21; 53:56' ->      1    23     6    21
             %                           53    54    55    56
-            if isnumeric(sth)
-                result = sth;
-            elseif ischar(sth)
-                result = str2num(sth); 
+            if isnumeric(x)
+                result = x;
+            elseif ischar(x)
+                result = str2num(x); 
             else
                 error('Unsupported Input Type');
             end
@@ -1028,17 +1033,18 @@ classdef ez
             end
         end
 
-        function [status,result] = execute(command,print2scr)
-            % [status,result] = execute(command)
+        function [status,result] = run(cmd,print2scr)
+            % [status,result] = run(cmd[,print2scr])
+            % cmd: a string. print2scr: true (default) or false
             % execute operating system command and returns output
             % also displays (echoes) the command output in the MATLAB Command Window
 
             ez.setdefault({'print2scr',true});
             if print2scr
                 % '-echo' also displays (echoes) the command output in the MATLAB Command Window
-                [status,result] = system(command,'-echo');
+                [status,result] = system(cmd,'-echo');
             else
-                [status,result] = system(command);
+                [status,result] = system(cmd);
             end
         end
 
@@ -1399,15 +1405,15 @@ fprintf(fid,' sync mirror:left->right \n');
             warning(S.state, 'MATLAB:table:ModifiedVarnames');
         end
         
-        function savex(T,file)
+        function savex(data,path)
             % underlying is java https://www.mathworks.com/matlabcentral/fileexchange/38591
             % fall back to writetable
             %     underlying is writetable, but on Linux and Mac platforms, the xlsread function or the Import Tool cannot open spreadsheet files written by the writetable function.
             %     Resave the xlsx file with Excel
             %     writetable only overwrites cells in excel 
-            % (T,file)
-            % T: table with header
-            % file: file path with .xlsx (always overwrite file here)
+            % (data,path)
+            % data: a table with header
+            % path: file path with .xlsx, a string (always overwrite file here)
             % 
             % for cell, first convert to table: T = ez.c2t(['header';C])
             if exist(path,'file')
@@ -1426,10 +1432,10 @@ fprintf(fid,' sync mirror:left->right \n');
                     javaaddpath(fullfile(thePath,'poi_library','stax-api-1.0.1.jar'));
                 end
                 % xlwrite can only write cell, third para is sheet name or index
-                xlwrite(file,ez.t2c(T));
+                xlwrite(path,ez.t2c(data));
             catch
                 % [varargout{1:nargout}] = writetable(varargin{:}); 
-                writetable(T,file);
+                writetable(data,path);
             end % end try
         end 
         
@@ -1475,13 +1481,15 @@ fprintf(fid,' sync mirror:left->right \n');
             C = [T.Properties.VariableNames;C];
         end
         
-        function gmail(email, subject, content, sender, user, pass)
+        function gmail(to, subject, body, sender, email, password)
+            % gmail(to, subject, body, sender, email, password), all strings; to can be a cell array of them
+            % email, password: to sign in
             % e.g. gmail('a@b.com', 'greetings', ['line1' 10 'line2'], 'Sender Name <c@gmail.com>', 'c@gmail.com', 'password');
             % gmail({'a@b.com','c@d.com'},'done')
             setpref('Internet','E_mail',sender);
             setpref('Internet','SMTP_Server','smtp.gmail.com');
-            setpref('Internet','SMTP_Username',user);
-            setpref('Internet','SMTP_Password',pass);
+            setpref('Internet','SMTP_Username',email);
+            setpref('Internet','SMTP_Password',password);
 
             props = java.lang.System.getProperties;
             props.setProperty('mail.smtp.auth','true');
@@ -1489,7 +1497,7 @@ fprintf(fid,' sync mirror:left->right \n');
                               'javax.net.ssl.SSLSocketFactory');
             props.setProperty('mail.smtp.socketFactory.port','465');
 
-            sendmail(email,subject,content);
+            sendmail(to,subject,body);
         end
 
         function varargout = ps2pdf(varargin)
@@ -3722,7 +3730,7 @@ function output = strjoin(input, separator)
 end % end of this internal function
 
 %%**************************************************.
-%%*ez.abspath.
+%%*ez.fullpath.
 %%**************************************************.
 function File = GetFullPath(File, Style)
 % GetFullPath - Get absolute canonical path of a file or folder
