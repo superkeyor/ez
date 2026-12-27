@@ -244,16 +244,16 @@ classdef ez
             fprintf('\n');
         end
 
-        function pprint(sth, color)
-            % print(sth[, color]), color is optional, default to 'purple', auto append a new line
+        function pprint(text, color)
+            % pprint(text[, color]), color is optional, default to 'purple', auto append a new line
             % Display a message in the command window, supporting formating and color
             % color(case-insensitive): 'Black','Cyan','Magenta','Blue','Green','Red','Yellow','White'
             
             % Strings are in Purple
             if ~exist('color','var'); color = 'Strings'; end
             % cprintf by default does not start a new line
-            sth = [sth '\n'];
-            cprintf(color,sth);
+            text = [text '\n'];
+            cprintf(color,text);
         end
 
         function result = moment(format)
