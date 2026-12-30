@@ -6,10 +6,12 @@ classdef ez
     % For R2022a and newer.
     %
     % usage: ez.method(), eg, ez.GetDir()
-    % or import one: import ez.GetDir, then GetDir(). import ez.* would also replace ls, cd, print etc. of matlab
+    % or import one: import ez.GetDir, then GetDir(). import ez.* would also replace ls, cd, print etc. of matlab. ez.shortcut makes one permanent
     % help ez.method shows more about one of them
     %
     % <functions: written by scripts/help.py>
+    % Settings
+    %
     % Help and workspace
     %     showhelp()  Show the help of the function that calls it
     %     setdefault({'name',value, ...})  Set default values of arguments that were not given
@@ -17,6 +19,8 @@ classdef ez
     %     clean()  The same as ez.clear
     %     view(name)  Open a variable in the Variables editor
     %     updateself([force])  Update ez.m from GitHub, or publish it from the computer of the developer
+    %     shortcut([name, folder])  Let functions of ez also work without ez., eg, sedit for ez.sedit
+    %     shortcutrm([name, folder])  Remove shortcuts of ez.shortcut
     %     GetVal(name)  The value of a variable in the base workspace, '' if there is none
     %     toolboxExists({'name', ...})  Whether toolboxes are installed
     %     v2m([name])  Save a variable as a script that makes it again, default 'matlabbatch'
@@ -154,6 +158,12 @@ classdef ez
     % fprintf(fid, '%f  %f\n', y);
     % fclose(fid);
 
+    %% Settings
+    properties(Constant)
+        % functions that also work without ez. after the first ez.sedit or ez.shortcut()
+        SHORTCUTS = {'sedit'};
+    end
+
     %% Help and workspace
     methods(Static)
         function showhelp()
@@ -288,6 +298,86 @@ classdef ez
             transfer(@copyfile, temp, file);
             rehash;
             fprintf('%s is updated\n', file);
+        end
+
+        function shortcut(name, folder)
+            % shortcut([name, folder])  Let functions of ez also work without ez., eg, sedit for ez.sedit
+            %
+            % name: the name of a function, without ez., or a cell array of names. Without it, those of
+            %     SHORTCUTS, a list at the top of ez.m, that do not have one yet
+            % folder: where to save the shortcuts. It must be in the search path of matlab. Default userpath
+            %
+            % Notes:
+            %     1. Each shortcut is a small file name.m in the folder, so it works in every session.
+            %     2. It never replaces anything: if matlab has the name already, eg, ls, it stops with an error.
+            %     3. Functions that look at the script that calls them, eg, ez.csd, cannot have a shortcut.
+            %     4. ez.sedit also makes those of the list.
+            %
+            % Example:
+            %     ez.shortcut('savex')
+            %     savex({1,2}, 'results.xlsx')    % the same as ez.savex
+            %     ez.shortcut()                   % those of the list
+            %
+            % See also ez.shortcutrm, ez.sedit
+
+            % matlab finds a function by the name of its file, so one file cannot hold several shortcuts
+            if nargin<2, folder = userpath; end
+            folder = shortcutfolder(folder);
+            if nargin<1, name = ez.SHORTCUTS(cellfun(@(e) exist(e)==0, ez.SHORTCUTS)); end
+            for each = cellstr(name)
+                name = each{1};
+                if ~any(strcmp(name,setdiff(methods('ez'),{'ez'}))), error('There is no function ez.%s', name); end
+                if any(strcmp(name,{'showhelp','setdefault','v2m','csd','csf','cd','stepfolder','GetDir','SetFile'})), error('ez.%s looks at the script that calls it, so it cannot have a shortcut', name); end
+                if exist(name), error('There is already another %s: %s', name, which(name)); end
+
+                path = fullfile(folder,[name '.m']);
+                if isthere(path), error('There is already a file %s', path); end
+                fid = fopen(path,'w');
+                if fid<0, error('Cannot write %s', path); end
+                fprintf(fid,['function varargout = %1$s(varargin)\n' ...
+                             '%% %1$s  The same as ez.%1$s. Made by ez.shortcut\n' ...
+                             '%%\n' ...
+                             '%% See also ez.%1$s\n\n' ...
+                             '    [varargout{1:nargout}] = ez.%1$s(varargin{:});\n' ...
+                             'end\n'], name);
+                fclose(fid);
+                rehash;
+                fprintf('%s now also works without ez.: %s\n', name, path);
+            end
+        end
+
+        function shortcutrm(name, folder)
+            % shortcutrm([name, folder])  Remove shortcuts of ez.shortcut
+            %
+            % name: the name of a function, without ez., or a cell array of names. Without it, all shortcuts in the folder
+            % folder: where the shortcuts are. Default userpath
+            %
+            % Notes:
+            %     1. It only removes files that ez.shortcut made. The function of ez itself stays.
+            %     2. ez.sedit makes those of SHORTCUTS again, a list at the top of ez.m.
+            %
+            % Example:
+            %     ez.shortcutrm('savex')
+            %     ez.shortcutrm()                 % all
+            %
+            % See also ez.shortcut
+
+            if nargin<2, folder = userpath; end
+            folder = shortcutfolder(folder);
+            made = @(name) isthere(fullfile(folder,[name '.m'])) && ...
+                ~isempty(strfind(fileread(fullfile(folder,[name '.m'])), sprintf('The same as ez.%s. Made by ez.shortcut',name)));
+            if nargin<1
+                name = methods('ez')';
+                name = name(cellfun(made,name));
+                if isempty(name), fprintf('There are no shortcuts in %s\n', folder); end
+            end
+            for each = cellstr(name)
+                path = fullfile(folder,[each{1} '.m']);
+                if ~made(each{1}), error('There is no shortcut %s', path); end
+                delete(path);
+                rehash;
+                fprintf('%s is removed\n', path);
+            end
         end
 
         function result = GetVal(baseVarName)
@@ -1675,11 +1765,10 @@ classdef ez
             %
             % Example:
             %     ez.sedit('notes.txt')
-            %     ez.sedit ez
-            %     import ez.sedit       % after this, the name alone is enough
-            %     sedit ez
+            %     ez.sedit('ez')
+            %     sedit ez              % after the first time, the name alone is enough
             %
-            % See also ez.open
+            % See also ez.open, ez.shortcut
 
             if ~ismac, error('ez.sedit works on macOS only'); end
             command = 'open -a "Sublime Text"';
@@ -1691,6 +1780,8 @@ classdef ez
             end
             [status,msg] = system(command);
             if status~=0, error('Cannot open Sublime Text: %s', msg); end
+            % without a shortcut, eg, if the folder is read-only, it works as well
+            try, ez.shortcut(); catch, end
         end
 
         function gmail(to, subject, body, sender, email, password)
@@ -2241,6 +2332,12 @@ end
 function result = hasjavadesktop()
 % until R2024b, matlab drew its windows with Java
     result = exist('OCTAVE_VERSION','builtin')==0 && verLessThan('matlab','25.1');
+end
+
+function folder = shortcutfolder(folder)
+    if isempty(folder), error('userpath is empty, so give a folder as the second argument'); end
+    folder = fullpathof(folder);
+    if ~isfolderpath(folder), error('There is no folder %s', folder); end
 end
 
 function folder = callerfolder()

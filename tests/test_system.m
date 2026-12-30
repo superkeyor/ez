@@ -5,6 +5,7 @@ function tests = test_system()
         'help of every function', @helps
         'findjobj', @findjobj_
         'sedit', @sedit
+        'shortcut', @shortcut
         'no other files needed', @alone
         'updateself', @updateself
         };
@@ -37,6 +38,40 @@ end
 function sedit()
     if ~ismac, fails(@() ez.sedit(), 'macOS only'); return; end
     fails(@() ez.sedit('no_such_function'), 'There is no file');
+end
+
+function shortcut()
+    if exist('OCTAVE_VERSION','builtin'), skip('only for matlab'); end
+    % userpath is this folder here
+    fid = fopen('userpath.m','w'); fprintf(fid,'function p = userpath()\np = fileparts(mfilename(''fullpath''));\nend\n'); fclose(fid);
+    rehash;
+    same(userpath, fileparts(which('userpath')));
+
+    text = evalc('ez.shortcut(''typeof'')');
+    same(isempty(strfind(text,'typeof.m')), false);
+    same(typeof(1), 'double');
+    typeof('a'); same(ans, 'char');
+    evalc('ez.shortcut({''splitpath'',''writeline''})');
+    [folder,name,ext] = splitpath('/a/b.c'); same({folder,name,ext}, {'/a','b','.c'});
+    evalc('writeline(''hello'',''log.txt'')'); same(strtrim(fileread('log.txt')), 'hello');
+    fails(@() ez.shortcut('typeof'), 'already');
+    fails(@() ez.shortcut('ls'), 'already');
+    fails(@() ez.shortcut('csd'), 'looks at the script');
+    fails(@() ez.shortcut('nothing'), 'no function');
+
+    fid = fopen('fls.m','w'); fprintf(fid,'%% my own'); fclose(fid);
+    fails(@() ez.shortcutrm('fls'), 'no shortcut');
+    fails(@() ez.shortcut('trimdir','none'), 'no folder');
+    mkdir('other');
+    evalc('ez.shortcut(''trimdir'',''other'')'); same(exist(fullfile(pwd,'other','trimdir.m'),'file'), 2);
+    evalc('ez.shortcutrm(''trimdir'',''other'')'); same(exist(fullfile(pwd,'other','trimdir.m'),'file'), 0);
+    evalc('ez.shortcutrm(''typeof'')'); same(exist(fullfile(pwd,'typeof.m'),'file'), 0);
+
+    % without arguments: the list
+    evalc('ez.shortcut()'); same(exist(fullfile(pwd,'sedit.m'),'file'), 2);
+    same(evalc('ez.shortcut()'), '');
+    evalc('ez.shortcutrm()');
+    left = dir('*.m'); same(sort({left.name}), {'fls.m','userpath.m'});
 end
 
 function alone()

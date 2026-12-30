@@ -8,7 +8,7 @@ Copy [`ez.m`](ez.m) to a folder in the search path of MATLAB. Nothing else in th
 
 `ez.updateself()` replaces it with the newest version later.
 
-It works in R2022a and newer, on macOS, Windows and Linux.
+It works in R2022a and newer, on macOS, Windows and Linux. Much of it also works in Octave, but not tables or `ez.export`.
 
 ## Use
 
@@ -18,7 +18,7 @@ ez.export('Fig.pdf', 'append', 'bookmark')
 ez.savex(T, 'results.xlsx')
 ```
 
-`help ez` lists all functions, and `help ez.export` explains one of them.
+`help ez` lists all functions, and `help ez.export` shows the help of one function, here `ez.export`.
 
 | Function | Also needs |
 |---|---|
