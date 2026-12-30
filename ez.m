@@ -331,7 +331,7 @@ classdef ez
             if tf
                 disp('Congratulations, all required Matlab toolbox(es) installed!');
             else
-                cprintf('red', 'Oops, at least one of the following requried Matlab toolboxes is not installed:\n')
+                ez.pprint('Oops, at least one of the following required Matlab toolboxes is not installed:', 'red');
                 fprintf('-----------------------------------------\n');
                 fprintf('%s\n', requiredToolboxes{:});
                 fprintf('-----------------------------------------\n');

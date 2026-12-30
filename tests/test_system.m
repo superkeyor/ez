@@ -47,14 +47,12 @@ function alone()
 end
 
 function updateself()
-% a copy of ez.m, outside the repository, in a matlab of its own, because the ez in use here must stay
+% a copy of ez.m under another name, because the ez in use here must stay
     if exist('OCTAVE_VERSION','builtin'), skip('only for matlab'); end
-    try, webread('https://raw.githubusercontent.com/superkeyor/ez/master/README.md'); catch, skip('no internet, or no README.md on GitHub yet'); end
-    source = fullfile(fileparts(fileparts(mfilename('fullpath'))),'ez.m');
-    fid = fopen('ez.m','w'); fprintf(fid,'%s',[fileread(source) '% old']); fclose(fid);
-    command = sprintf('"%s" -batch "cd(''%s''); ez.updateself()"', fullfile(matlabroot,'bin','matlab'), pwd);
-    [status,text] = system(command);
-    if status~=0, error('%s', text); end
-    text = fileread('ez.m');
-    same(strncmp(text,'classdef ez',11), true); same(isempty(strfind(text,'% old')), true);
+    try, webread('https://raw.githubusercontent.com/superkeyor/ez/master/README.md'); catch, skip('no internet'); end
+    source = fileread(fullfile(fileparts(fileparts(mfilename('fullpath'))),'ez.m'));
+    fid = fopen('ezcopy.m','w'); fprintf(fid,'%s',regexprep(source,'^classdef ez','classdef ezcopy')); fclose(fid);
+    rehash;
+    evalc('ezcopy.updateself()');
+    same(strncmp(fileread('ezcopy.m'),['classdef ez' char(10)],12), true);
 end
