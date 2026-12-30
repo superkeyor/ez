@@ -1,0 +1,77 @@
+# Test ez.m after every push (publish.sh pushes) on Linux, macOS and Windows, in the oldest and the newest supported matlab, and in octave.
+# Monthly too, because the newest matlab changes. GitHub mails a failed run by itself.
+# Matlab needs no license here, as long as the repository is public.
+name: tests
+
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "23 9 6 * *"  # monthly, on the 6th
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# only the last push counts
+concurrency:
+  group: tests-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  matlab:
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [R2022a, latest]
+        # R2022a exists only for Intel, so its macOS is the Intel one
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+        exclude:
+          - {release: R2022a, os: macos-latest}
+        include:
+          - {release: R2022a, os: macos-15-intel}
+    name: ${{ matrix.release }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      # for ez.ps2pdf, whose test is skipped on the others
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ghostscript
+      - uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ matrix.release }}
+          cache: true
+      - uses: matlab-actions/run-command@v3
+        with:
+          command: cd tests; diary results.txt; run_tests
+      - if: failure()
+        shell: bash
+        run: grep -A4 -E '^FAIL|passed' tests/results.txt | tee -a "$GITHUB_STEP_SUMMARY"
+
+  octave:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: The list of functions in ez.m is up to date
+        run: python3 scripts/help.py --check
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends octave
+      - name: Run tests
+        run: |
+          set -o pipefail
+          cd tests && octave-cli --eval run_tests 2>&1 | tee results.txt
+      - if: failure()
+        run: grep -A4 -E '^FAIL|passed' tests/results.txt | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # GitHub pauses schedules in public repositories after 60 days without activity.
+  # Enabling the workflow again each month is meant to restart that count.
+  keep-schedule:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/enable"
