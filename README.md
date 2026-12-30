@@ -23,7 +23,7 @@ ez.savex(T, 'results.xlsx')
 | Function | Also needs |
 |---|---|
 | `ez.ps2pdf` | [Ghostscript](https://ghostscript.com/releases/gsdnld.html) |
-| `ez.findjobj` | R2024b or older, and internet the first time: it downloads `vendor/findjobj` |
+| `ez.findj` | R2024b or older, and internet the first time: it downloads `vendor/findjobj` |
 | `ez.sedit` | macOS and Sublime Text |
 
 `vendor/findjobj` is [FindJObj](https://www.mathworks.com/matlabcentral/fileexchange/14317) by Yair Altman, with its license. To update it, replace `findjobj.m` there.

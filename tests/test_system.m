@@ -3,7 +3,7 @@ function tests = test_system()
     tests = {
         'run and getos', @run
         'help of every function', @helps
-        'findjobj', @findjobj_
+        'findj', @findj
         'sedit', @sedit
         'shortcut', @shortcut
         'no other files needed', @alone
@@ -25,14 +25,16 @@ function helps()
     end
 end
 
-function findjobj_()
+function findj()
     if exist('OCTAVE_VERSION','builtin'), skip('only for matlab'); end
-    if ~verLessThan('matlab','25.1'), fails(@() ez.findjobj(), 'since R2025a'); return; end
+    if ~verLessThan('matlab','25.1'), fails(@() ez.findj(), 'since R2025a'); return; end
     if ~usejava('swing'), skip('needs java windows'); end
+    ownuserpath();
     fig = figure; closing = onCleanup(@() close(fig));
     button = uicontrol(fig,'String','hello'); drawnow; pause(1);
-    found = ez.findjobj(button);
+    found = ez.findj(button);
     same(char(found(1).getText()), 'hello');
+    same(exist(fullfile(pwd,'findj.m'),'file'), 2);
 end
 
 function sedit()
@@ -40,12 +42,16 @@ function sedit()
     fails(@() ez.sedit('no_such_function'), 'There is no file');
 end
 
-function shortcut()
-    if exist('OCTAVE_VERSION','builtin'), skip('only for matlab'); end
-    % userpath is this folder here
+function ownuserpath()
+% userpath is the folder of the test, so that no shortcut gets into the one of the user
     fid = fopen('userpath.m','w'); fprintf(fid,'function p = userpath()\np = fileparts(mfilename(''fullpath''));\nend\n'); fclose(fid);
     rehash;
     same(userpath, fileparts(which('userpath')));
+end
+
+function shortcut()
+    if exist('OCTAVE_VERSION','builtin'), skip('only for matlab'); end
+    ownuserpath();
 
     text = evalc('ez.shortcut(''typeof'')');
     same(isempty(strfind(text,'typeof.m')), false);
@@ -69,6 +75,7 @@ function shortcut()
 
     % without arguments: the list
     evalc('ez.shortcut()'); same(exist(fullfile(pwd,'sedit.m'),'file'), 2);
+    same(exist(fullfile(pwd,'findj.m'),'file'), 2);
     same(evalc('ez.shortcut()'), '');
     evalc('ez.shortcutrm()');
     left = dir('*.m'); same(sort({left.name}), {'fls.m','userpath.m'});

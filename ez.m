@@ -129,7 +129,7 @@ classdef ez
     %     winfind(regexname)  The figures with this name
     %     winclose([regexname])  Close the figures with this name, or all
     %     winmove([fig, ]position)  Move a figure on the screen
-    %     findjobj([control, option, ...])  Find the Java object behind a control, until R2024b
+    %     findj([control, option, ...])  Find the Java object behind a control, until R2024b
     %
     % </functions>
     %
@@ -160,8 +160,8 @@ classdef ez
 
     %% Settings
     properties(Constant)
-        % functions that also work without ez. after the first ez.sedit or ez.shortcut()
-        SHORTCUTS = {'sedit'};
+        % functions that also work without ez. after the first ez.sedit, ez.findj or ez.shortcut()
+        SHORTCUTS = {'sedit','findj'};
     end
 
     %% Help and workspace
@@ -311,7 +311,7 @@ classdef ez
             %     1. Each shortcut is a small file name.m in the folder, so it works in every session.
             %     2. It never replaces anything: if matlab has the name already, eg, ls, it stops with an error.
             %     3. Functions that look at the script that calls them, eg, ez.csd, cannot have a shortcut.
-            %     4. ez.sedit also makes those of the list.
+            %     4. ez.sedit and ez.findj also make those of the list.
             %
             % Example:
             %     ez.shortcut('savex')
@@ -354,7 +354,7 @@ classdef ez
             %
             % Notes:
             %     1. It only removes files that ez.shortcut made. The function of ez itself stays.
-            %     2. ez.sedit makes those of SHORTCUTS again, a list at the top of ez.m.
+            %     2. ez.sedit and ez.findj make those of SHORTCUTS again, a list at the top of ez.m.
             %
             % Example:
             %     ez.shortcutrm('savex')
@@ -2300,8 +2300,8 @@ classdef ez
             [varargout{1:nargout}] = movegui(varargin{:});
         end
 
-        function varargout = findjobj(varargin)
-            % findjobj([control, option, ...])  Find the Java object behind a control, until R2024b
+        function varargout = findj(varargin)
+            % findj([control, option, ...])  Find the Java object behind a control, until R2024b
             %
             % control: a button, list etc. of a figure. Without arguments, a window shows all controls of the figure
             % option: see help findjobj, after the first use
@@ -2310,20 +2310,27 @@ classdef ez
             % Notes:
             %     1. It needs internet the first time: it is downloaded to the preferences folder of matlab,
             %        unless findjobj is in the search path.
-            %     2. R2025a and newer have no Java controls. Instead: findall(fig,'Type','uicontrol'), inspect(object), methodsview(object)
+            %     2. R2025a and newer have no Java controls. There it stops with an error that tells what to use instead.
             %
             % Example:
             %     button = uicontrol('String','OK');
-            %     jbutton = ez.findjobj(button);
+            %     jbutton = ez.findj(button);
             %     jbutton.setToolTipText('Click here')
+            %     findj(button)         % after the first time, the name alone is enough
             %
-            % See also ez.wintop
+            % See also ez.wintop, ez.shortcut
 
             if ~hasjavadesktop()
-                error('ez:findjobj:noJava','Controls are not Java objects any more since R2025a, so there is nothing to find. Instead: findall(gcf,''Type'',''uicontrol''), inspect(object), methodsview(object)');
+                error('ez:findj:noJava',['Controls are not Java objects any more since R2025a, so there is nothing to find. Instead:\n' ...
+                    '    a tooltip                    control.Tooltip = ''text''\n' ...
+                    '    colors in a table or list    uistyle, addStyle\n' ...
+                    '    your own html                uihtml\n' ...
+                    '    look at a control            findall(gcf,''Type'',''uicontrol''), inspect(object), methodsview(object)\n' ...
+                    'More: https://www.mathworks.com/products/matlab/app-designer/java-swing-alternatives.html']);
             end
             if isempty(which('findjobj')), addpath(findjobjfolder()); end
             [varargout{1:nargout}] = findjobj(varargin{:});
+            try, ez.shortcut(); catch, end
         end
     end
 end
@@ -2694,7 +2701,7 @@ function command = ghostscript()
     error('ez:ps2pdf:noGhostscript','ez.ps2pdf needs ghostscript. macOS: brew install ghostscript. Windows, Linux: https://ghostscript.com/releases/gsdnld.html');
 end
 
-%% ez.findjobj
+%% ez.findj
 function folder = findjobjfolder()
 % where findjobj.m is: beside ez.m in a clone of the repository, or else downloaded once
     folder = fullfile(fileparts(mfilename('fullpath')),'vendor','findjobj');
