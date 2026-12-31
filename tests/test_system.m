@@ -90,7 +90,7 @@ function alone()
 end
 
 function version_()
-    if isempty(regexp(ez.version(),'^\d{4}\.\d\d\.\d\d(\.\d+)?$','once')), error('not a version: %s', ez.version()); end
+    if isempty(regexp(ez.version(),'^\d{4}\.\d\d\.\d\d$','once')), error('not a version: %s', ez.version()); end
 end
 
 function updateself()

@@ -15,7 +15,9 @@ Notes:
     2. The tests need MATLAB on this computer. Without it, only GitHub tests, after the push.
     3. GitHub tests every push: https://github.com/superkeyor/ez/actions
     4. If nothing changed, it does nothing.
-    5. The version is the date, eg, 2026.12.30, then 2026.12.30.1 for the second one on that day.
+    5. The version is the date, eg, 2026.12.30, so it stays the same for the rest of that day.
+       If a test fails, the new one stays in ez.m, not committed, and the next run sets it again.
+    6. Only this script changes the version, a plain git commit does not.
 
 Example:
     bash publish.sh 'Add ez.sedit'
@@ -39,6 +41,13 @@ if [[ -z "$(git status --short)" ]]; then
     exit
 fi
 
+version=$(date +%Y.%m.%d)
+sed -i.bak "s/^\( *result = '\)[0-9.]*\(';  % written by publish.sh\)$/\1$version\2/" ez.m
+rm ez.m.bak
+grep -q "^ *result = '$version';  % written by publish.sh$" ez.m ||
+    { echo "Not published: ez.m has no line for the version, see ez.version"; exit 1; }
+echo "Version $version"
+
 if [[ -n $test ]]; then
     matlab=$(command -v matlab || true)
     if [[ -z $matlab ]]; then
@@ -54,21 +63,6 @@ if [[ -n $test ]]; then
         echo "Not tested here, because there is no MATLAB on this computer. GitHub tests after the push."
     fi
 fi
-
-# after the tests, so that a failed one leaves the version alone
-# counted from the last commit, not from the file, so that running this again does not skip a number
-version_line="^\( *result = '\)\([0-9.]*\)\(';  % written by publish.sh\)$"
-last=$(git show HEAD:ez.m | sed -n "s/$version_line/\2/p")
-version=$(date +%Y.%m.%d)
-case "$last" in
-    "$version") version=$version.1 ;;
-    "$version".*) version=$version.$((${last##*.} + 1)) ;;
-esac
-sed -i.bak "s/$version_line/\1$version\3/" ez.m
-rm ez.m.bak
-grep -q "^ *result = '$version';  % written by publish.sh$" ez.m ||
-    { echo "Not published: ez.m has no line for the version, see ez.version"; exit 1; }
-echo "Version $version"
 
 git add -A
 git commit -m "${1:-update}"

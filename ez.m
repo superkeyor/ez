@@ -269,7 +269,7 @@ classdef ez
         function result = version()
             % version()  The version of this ez.m, the date when it was published
             %
-            % result: eg, '2026.12.30', or '2026.12.30.1' for the second one on that day
+            % result: eg, '2026.12.30'. It is the same for all that is published on one day
             %
             % Example:
             %     ez.version()
