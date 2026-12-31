@@ -7,6 +7,7 @@ function tests = test_system()
         'sedit', @sedit
         'shortcut', @shortcut
         'no other files needed', @alone
+        'version', @version_
         'updateself', @updateself
         };
 end
@@ -86,6 +87,10 @@ function alone()
     for word = {'export_fig(','xlwrite(','uiinspect(','javaaddpath('}
         if ~isempty(strfind(text,word{1})), error('ez.m still uses %s', word{1}); end
     end
+end
+
+function version_()
+    if isempty(regexp(ez.version(),'^\d{4}\.\d\d\.\d\d(\.\d+)?$','once')), error('not a version: %s', ez.version()); end
 end
 
 function updateself()

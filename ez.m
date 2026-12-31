@@ -18,6 +18,7 @@ classdef ez
     %     clear()  Clear the command window and all variables, close all figures
     %     clean()  The same as ez.clear
     %     view(name)  Open a variable in the Variables editor
+    %     version()  The version of this ez.m, the date when it was published
     %     updateself([force])  Update ez.m from GitHub, or publish it from the computer of the developer
     %     shortcut([name, folder])  Let functions of ez also work without ez., eg, sedit for ez.sedit
     %     shortcutrm([name, folder])  Remove shortcuts of ez.shortcut
@@ -265,6 +266,19 @@ classdef ez
             [varargout{1:nargout}] = openvar(varargin{:});
         end
 
+        function result = version()
+            % version()  The version of this ez.m, the date when it was published
+            %
+            % result: eg, '2026.12.30', or '2026.12.30.1' for the second one on that day
+            %
+            % Example:
+            %     ez.version()
+            %
+            % See also ez.updateself
+
+            result = '2026.12.30';  % written by publish.sh
+        end
+
         function updateself(force)
             % updateself([force])  Update ez.m from GitHub, or publish it from the computer of the developer
             %
@@ -278,6 +292,8 @@ classdef ez
             %
             % Example:
             %     ez.updateself()
+            %
+            % See also ez.version
 
             if nargin<1, force = false; end
             file = [mfilename('fullpath') '.m'];
